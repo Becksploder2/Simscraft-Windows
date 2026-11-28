@@ -117,6 +117,10 @@ sealed class StudioWindow : Form {
         var template=new ComboBox { Width=240, DropDownStyle=ComboBoxStyle.DropDownList };
         void Fill() { template.Items.Clear(); for(int i=1;i<=19;i++) template.Items.Add((gender.SelectedIndex==0?"F":"M")+i); template.SelectedIndex=0; }
         gender.SelectedIndexChanged+=(_,_)=>Fill(); Fill();
+        Action? resetMorphSessionForNewPhoto=null;
+        Action? analyzeNewPhoto=null;
+        var smartAdapt=new CheckBox { Text="SmartAdapt: automatically match template on photo import",Checked=true,AutoSize=true,ForeColor=Color.White };
+        p.Controls.Add(smartAdapt);
         var choose=new Button { Text="Browse for Photo", AutoSize=true };
         var importStatus=new Label { Text="Ready to import a reference photo",AutoSize=true,ForeColor=Color.White };
         choose.Click+=async (_,_)=>{
@@ -166,6 +170,8 @@ sealed class StudioWindow : Form {
                 preview.Image=loaded;selectedPhoto=file;
                 previous?.Dispose();
                 resetMorphSessionForNewPhoto?.Invoke();
+                template.SelectedIndex=0;
+                if(smartAdapt.Checked)analyzeNewPhoto?.Invoke();
                 importStatus.Text="Photo imported successfully.";
             } catch(Exception ex){importStatus.Text="Import failed: "+ex.Message;}
             finally {if(!choose.IsDisposed)choose.Enabled=true;}
@@ -190,14 +196,15 @@ sealed class StudioWindow : Form {
                 faceStatus.Text="Bundled face analyzer executable missing. Download the newest complete portable ZIP.";
                 return;
             }
-            analyze.Enabled=false;faceStatus.Text="Analyzing face...";
+            var analysisPhoto=selectedPhoto;
+            analyze.Enabled=false;choose.Enabled=false;faceStatus.Text="Analyzing face...";
             try {
                 var output=Path.Combine(Path.GetTempPath(),"simcraft-face-"+Guid.NewGuid().ToString("N")+".json");
                 using var process=new Process { StartInfo=new ProcessStartInfo {
                     FileName=analyzerExe,UseShellExecute=false,CreateNoWindow=true,
                     RedirectStandardError=true,RedirectStandardOutput=true
                 }};
-                process.StartInfo.ArgumentList.Add(selectedPhoto);
+                process.StartInfo.ArgumentList.Add(analysisPhoto);
                 process.StartInfo.ArgumentList.Add("--model");
                 process.StartInfo.ArgumentList.Add(model);
                 process.StartInfo.ArgumentList.Add("--output");
@@ -224,8 +231,9 @@ sealed class StudioWindow : Form {
                 }else faceStatus.Text=count>0?"Face recognized; landmarks extracted. No reliable template match found.":"No face detected. Try a clear frontal photo.";
                 File.Delete(output);
             } catch(Exception ex){faceStatus.Text="Face recognition unavailable: "+ex.Message;}
-            finally {if(!analyze.IsDisposed)analyze.Enabled=true;}
+            finally {if(!analyze.IsDisposed)analyze.Enabled=true;if(!choose.IsDisposed)choose.Enabled=true;}
         };
+        analyzeNewPhoto=()=>analyze.PerformClick();
         p.Controls.Add(analyze);p.Controls.Add(faceStatus);
         // Assisted automatic morphing: analyze both images, then apply only calibrated movements.
         var morphCalibration = new Simcraft.Cas.CasController(Path.Combine(
