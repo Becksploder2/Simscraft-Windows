@@ -357,7 +357,7 @@ sealed class StudioWindow : Form {
         var autoMorph = new Button { Text="Auto Morph Selected Feature",AutoSize=true };
         autoMorph.Click+=async (_,_)=>{
             if(string.IsNullOrEmpty(selectedPhoto)){morphStatus.Text="Import a reference photograph first.";return;}
-            autoMorph.Enabled=false;
+            autoMorph.Enabled=false;choose.Enabled=false;
             morphInProgress=true;
             string? output=null;
             string? capturedPath=null;
@@ -437,16 +437,43 @@ sealed class StudioWindow : Form {
                     await System.Threading.Tasks.Task.Delay(250);
                 }
             }catch(Exception ex){morphStatus.Text="Auto morph stopped: "+ex.Message;}
-            finally{if(output!=null&&File.Exists(output))try{File.Delete(output);}catch{} if(capturedPath!=null&&File.Exists(capturedPath))try{File.Delete(capturedPath);}catch{} autoMorph.Enabled=true;morphInProgress=false;hoverResumeAt=DateTime.UtcNow.AddSeconds(2);}
+            finally{if(output!=null&&File.Exists(output))try{File.Delete(output);}catch{} if(capturedPath!=null&&File.Exists(capturedPath))try{File.Delete(capturedPath);}catch{} autoMorph.Enabled=true;choose.Enabled=true;morphInProgress=false;hoverResumeAt=DateTime.UtcNow.AddSeconds(2);}
         };
         Caption(p,"Assisted Auto Face Morph — only the selected facial feature is adjusted");
         p.Controls.Add(hoverSelection);p.Controls.Add(hoverStatus);p.Controls.Add(morphFeature);p.Controls.Add(hairClearance);p.Controls.Add(hairClearanceHelp);
         Caption(p,"Sensitivity: horizontal / vertical (signed; tune for your CAS camera)");
         p.Controls.Add(morphScaleX);p.Controls.Add(morphScaleY);
+        var adaptPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Simcraft Studio","smartadapt-sensitivity.json");
+        var learned=new Dictionary<string,decimal[]>();
+        try { if(File.Exists(adaptPath)) learned=JsonSerializer.Deserialize<Dictionary<string,decimal[]>>(File.ReadAllText(adaptPath))??new(); } catch { }
+        var adaptStatus=new Label { Text="SmartAdapt: save your preferred signed sensitivity for each facial region.",AutoSize=true,ForeColor=Color.White };
+        var learnSensitivity=new Button { Text="Remember sensitivity for selected feature",AutoSize=true };
+        void LoadSensitivity(){
+            var key=morphFeature.SelectedItem?.ToString()??"";
+            if(learned.TryGetValue(key,out var values)&&values.Length==2){
+                morphScaleX.Value=Math.Clamp(values[0],morphScaleX.Minimum,morphScaleX.Maximum);
+                morphScaleY.Value=Math.Clamp(values[1],morphScaleY.Minimum,morphScaleY.Maximum);
+                adaptStatus.Text="Loaded learned sensitivity for "+key;
+            }else{morphScaleX.Value=500;morphScaleY.Value=500;adaptStatus.Text="Default sensitivity for "+key;}
+        }
+        morphFeature.SelectedIndexChanged+=(_,_)=>LoadSensitivity();
+        learnSensitivity.Click+=(_,_)=>{
+            var key=morphFeature.SelectedItem?.ToString();
+            if(string.IsNullOrEmpty(key)||morphInProgress)return;
+            try{
+                learned[key]=new[]{morphScaleX.Value,morphScaleY.Value};
+                Directory.CreateDirectory(Path.GetDirectoryName(adaptPath)!);
+                File.WriteAllText(adaptPath+".tmp",JsonSerializer.Serialize(learned));
+                File.Move(adaptPath+".tmp",adaptPath,true);
+                adaptStatus.Text="Remembered sensitivity for "+key;
+            }catch(Exception ex){adaptStatus.Text="Could not save learning profile: "+ex.Message;}
+        };
+        LoadSensitivity();
+        p.Controls.Add(learnSensitivity);p.Controls.Add(adaptStatus);
         p.Controls.Add(autoMorph);p.Controls.Add(morphStatus);p.Controls.Add(morphProgressLabel);p.Controls.Add(morphProgressBar);p.Controls.Add(completedStatus);p.Controls.Add(resetCompleted);
 
-        importStatus.TextChanged+=(_,_)=>{if(importStatus.Text=="Photo imported successfully." && !analyze.IsDisposed)analyze.PerformClick();};
-        Caption(p,"Template group");p.Controls.Add(gender);Caption(p,"Template selection (automatic matching pending landmark calibration)");p.Controls.Add(template);
+
+        Caption(p,"Template group");p.Controls.Add(gender);Caption(p,"Template selection (SmartAdapt recommendation)");p.Controls.Add(template);
         // A template recommendation is not an in-game selection. Require CAS calibration
         // and verified foreground game focus before allowing any future preset automation.
         var templateApplyStatus=new Label { AutoSize=true,ForeColor=Color.White,
