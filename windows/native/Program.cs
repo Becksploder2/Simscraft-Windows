@@ -1666,7 +1666,16 @@ sealed class StudioWindow : Form {
                     }
                 }
                 if(!found){
-                    buildProgress.Text="Camera locked: no placement of "+houseWidth+"x"+houseDepth+" tiles fits the protected screen area with this calibration. Reduce the house footprint or recalibrate; camera unchanged.";
+                    // Preserve requested dimensions. Calculate the required projection scale
+                    // from the actual calibrated tile vectors, not guessed lot dimensions.
+                    placementX=lotOffsetX;placementY=lotOffsetY;
+                    var corners=new[]{Tile(0,0),Tile(houseWidth,0),Tile(0,houseDepth),Tile(houseWidth,houseDepth)};
+                    double spanX=Math.Max(1,corners.Max(q=>q.X)-corners.Min(q=>q.X));
+                    double spanY=Math.Max(1,corners.Max(q=>q.Y)-corners.Min(q=>q.Y));
+                    double scale=Math.Min(1,Math.Min((safeGameArea.Width-1)/spanX,(safeGameArea.Height-1)/spanY))*0.90;
+                    buildProgress.Text="SmartAdapt: keeping "+houseWidth+"x"+houseDepth+" tiles. "+
+                        "Zoom out until tiles appear at most "+Math.Floor(scale*100)+"% of their current screen size, center the intended footprint, then reset and recalibrate the grid. "+
+                        "Camera unchanged; no walls placed. This is a geometric estimate, not automatic camera control.";
                     return;
                 }
                 allPoints=segments.SelectMany(w=>new[]{Tile(w.X1,w.Y1),Tile(w.X2,w.Y2)}).ToArray();
