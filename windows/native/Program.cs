@@ -1129,6 +1129,22 @@ sealed class StudioWindow : Form {
             learningStatus.Text="Applied learned proportions to footprint controls only. Review before construction.";
         };
         p.Controls.Add(remember);p.Controls.Add(suggest);p.Controls.Add(learningStatus);
+        Caption(p,"Multi-story planner — preview only");
+        var storyCount=new NumericUpDown { Minimum=1,Maximum=4,Value=1,Width=100 };
+        p.Controls.Add(storyCount);
+        var storyPlan=new TextBox { Width=760,Height=120,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
+        var storyPreview=new Button { Text="Preview floor stack",AutoSize=true };
+        storyPreview.Click+=(_,_)=>{
+            int w=(int)footprintWidth.Value,d=(int)footprintDepth.Value,n=(int)storyCount.Value;
+            if(w>width.Value||d>depth.Value){storyPlan.Text="House footprint exceeds entered lot.";return;}
+            var lines=new List<string>{"Conceptual stacked shell — no game input"};
+            for(int floor=1;floor<=n;floor++)
+                lines.Add("Floor "+floor+": "+w+" x "+d+" tiles; "+(w*d)+" gross tiles; 4 perimeter walls.");
+            lines.Add("Total gross floor area: "+(w*d*n)+" tiles.");
+            if(n>1)lines.Add("Requires "+(n-1)+" inter-floor connections. Stair dimensions, openings, support and game floor limits are not verified.");
+            storyPlan.Lines=lines.ToArray();
+        };
+        p.Controls.Add(storyPreview);p.Controls.Add(storyPlan);
         var structuredPreview=new TextBox { Width=760,Height=145,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
         var previewDraft=new Button { Text="Preview structured footprint (no game input)",AutoSize=true };
         previewDraft.Click+=(_,_)=>{
@@ -1571,6 +1587,7 @@ sealed class StudioWindow : Form {
                 return;
             }
             if(building){buildProgress.Text="Another construction is running.";return;}
+            if(storyCount.Value>1){buildProgress.Text="Multi-story plan is preview-only. Live floor switching and stair placement are not implemented; no walls placed.";return;}
             // Report the actual failing preflight, not a generic "nothing happened".
             if(!SimsRunning()){buildProgress.Text="BLOCKED: The Sims 4 process was not detected.";return;}
             if(!gridReady){buildProgress.Text="BLOCKED: Grid calibration is not active. Recalibrate after any camera change.";return;}
