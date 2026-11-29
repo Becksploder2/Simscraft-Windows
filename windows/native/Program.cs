@@ -47,6 +47,9 @@ sealed class StudioWindow : Form {
         }
         tabs.TabPages.Add(simcraftPage);
         BuildCharacterTab(simcraftPage);
+        var buildcraftPage=new TabPage("Buildcraft Beta") { BackColor=Color.FromArgb(27,37,57),ForeColor=Color.White,AutoScroll=true };
+        tabs.TabPages.Add(buildcraftPage);
+        BuildBuildcraftTab(buildcraftPage);
 
         // Settings remain available from the menu without occupying a main tab.
         var menu=new MenuStrip { Dock=DockStyle.Top };
@@ -1101,6 +1104,31 @@ sealed class StudioWindow : Form {
         footprintWidth.ValueChanged+=(_,_)=>UpdateFootprintStatus();
         footprintDepth.ValueChanged+=(_,_)=>UpdateFootprintStatus();
         UpdateFootprintStatus();
+        Caption(p,"SmartAdapt — learn preferred footprint proportions (planning only)");
+        var profilePath=Path.Combine(referenceDirectory,"smartadapt-footprints.json");
+        var profile=new List<double[]>();
+        try { if(File.Exists(profilePath)) profile=JsonSerializer.Deserialize<List<double[]>>(File.ReadAllText(profilePath))??new(); } catch { }
+        profile=profile.Where(x=>x!=null&&x.Length==2&&x.All(v=>double.IsFinite(v)&&v>0&&v<=1)).TakeLast(30).ToList();
+        var learningStatus=new Label { AutoSize=true,ForeColor=Color.White,Text="Saved examples: "+profile.Count };
+        var remember=new Button { Text="Learn from current footprint",AutoSize=true };
+        var suggest=new Button { Text="Apply learned footprint to current lot",AutoSize=true };
+        remember.Click+=(_,_)=>{
+            if(footprintWidth.Value>width.Value||footprintDepth.Value>depth.Value){learningStatus.Text="Footprint must fit the lot.";return;}
+            try {
+                var next=profile.Append(new[]{(double)(footprintWidth.Value/width.Value),(double)(footprintDepth.Value/depth.Value)}).TakeLast(30).ToList();
+                Directory.CreateDirectory(referenceDirectory);
+                File.WriteAllText(profilePath+".tmp",JsonSerializer.Serialize(next));
+                File.Move(profilePath+".tmp",profilePath,true);
+                profile=next;learningStatus.Text="Learned from "+profile.Count+" approved examples.";
+            }catch(Exception ex){learningStatus.Text="Could not save profile: "+ex.Message;}
+        };
+        suggest.Click+=(_,_)=>{
+            if(profile.Count==0){learningStatus.Text="Teach SmartAdapt a footprint first.";return;}
+            footprintWidth.Value=Math.Clamp((decimal)Math.Round(profile.Average(x=>x[0])*(double)width.Value),footprintWidth.Minimum,width.Value);
+            footprintDepth.Value=Math.Clamp((decimal)Math.Round(profile.Average(x=>x[1])*(double)depth.Value),footprintDepth.Minimum,depth.Value);
+            learningStatus.Text="Applied learned proportions to footprint controls only. Review before construction.";
+        };
+        p.Controls.Add(remember);p.Controls.Add(suggest);p.Controls.Add(learningStatus);
         var structuredPreview=new TextBox { Width=760,Height=145,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
         var previewDraft=new Button { Text="Preview structured footprint (no game input)",AutoSize=true };
         previewDraft.Click+=(_,_)=>{
