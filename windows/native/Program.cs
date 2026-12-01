@@ -47,9 +47,7 @@ sealed class StudioWindow : Form {
         }
         tabs.TabPages.Add(simcraftPage);
         BuildCharacterTab(simcraftPage);
-        var buildcraftPage=new TabPage("Buildcraft Beta") { BackColor=Color.FromArgb(27,37,57),ForeColor=Color.White,AutoScroll=true };
-        tabs.TabPages.Add(buildcraftPage);
-        BuildBuildcraftTab(buildcraftPage);
+        // Buildcraft retained in source for a later release.
 
         // Settings remain available from the menu without occupying a main tab.
         var menu=new MenuStrip { Dock=DockStyle.Top };
@@ -179,6 +177,20 @@ sealed class StudioWindow : Form {
             } catch(Exception ex){importStatus.Text="Import failed: "+ex.Message;}
             finally {if(!choose.IsDisposed)choose.Enabled=true;}
         };
+        Caption(p,"SmartAdapt LookMatch — reference discovery (preview)");
+        var lookDescription=new TextBox { Width=650,Height=75,Multiline=true,ScrollBars=ScrollBars.Vertical };
+        var lookSearch=new Button { Text="Find public portrait references",AutoSize=true };
+        var lookStatus=new Label { AutoSize=true,MaximumSize=new Size(700,0),ForeColor=Color.White,Text="Describe facial shape, hair, eyes or other visible features. Search opens your browser; choose and import a reference you have permission to use." };
+        lookSearch.Click+=(_,_)=>{
+            var query=lookDescription.Text.Trim();
+            if(query.Length<5||query.Length>500){lookStatus.Text="Enter a description between 5 and 500 characters.";return;}
+            try{
+                var url="https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString("public figure portrait "+query);
+                Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+                lookStatus.Text="Search opened. Review results, then use Browse for Photo. No AI ranking or automatic image download yet.";
+            }catch(Exception ex){lookStatus.Text="Could not open search: "+ex.Message;}
+        };
+        p.Controls.Add(lookDescription);p.Controls.Add(lookSearch);p.Controls.Add(lookStatus);
         p.Controls.Add(choose);p.Controls.Add(importStatus);p.Controls.Add(preview);
         Caption(p,"SIM MORPH STUDIO — ORIGINAL CONTROLS");
         var refreshPreview=new Button { Text="Refresh Preview",AutoSize=true };
