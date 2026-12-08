@@ -33,7 +33,7 @@ sealed class StudioWindow : Form {
                 g.DrawImage(file,new Rectangle(0,0,1250,800));
             }
         } catch(Exception) { roomBackground?.Dispose(); roomBackground=null; }
-        foreach(var title in new[]{"Character Studio","Hair & Glasses","Clothing SmartAssist","CC Library","Face Texture Studio","Glasses Creator","CAS Mod Studio","AI Mod Studio","UV Face Alignment","Buildcraft","Settings"}) {
+        foreach(var title in new[]{"Character Studio","Hair & Glasses","Clothing SmartAssist","CC Library","Mods Center","Face Texture Studio","Glasses Creator","CAS Mod Studio","AI Mod Studio","UV Face Alignment","Buildcraft","Settings"}) {
             var page = new TabPage(title) { BackColor = Color.FromArgb(27, 37, 57), ForeColor = Color.White, AutoScroll = true };
             if(roomBackground != null) { page.BackgroundImage=roomBackground; page.BackgroundImageLayout=ImageLayout.Stretch; }
             tabs.TabPages.Add(page);
@@ -42,6 +42,7 @@ sealed class StudioWindow : Form {
             else if(title == "Hair & Glasses") BuildPreferencesTab(page);
             else if(title == "Clothing SmartAssist") BuildClothingTab(page);
             else if(title == "CC Library") BuildCatalogTab(page);
+            else if(title == "Mods Center") BuildModsCenterTab(page);
             else if(title == "CAS Mod Studio") BuildPackageTab(page);
             else if(title == "Buildcraft") BuildBuildcraftTab(page);
             else if(title == "Settings") BuildSettingsTab(page);
@@ -71,6 +72,38 @@ sealed class StudioWindow : Form {
     [StructLayout(LayoutKind.Sequential)] struct WinRect { public int Left,Top,Right,Bottom; }
     static FlowLayoutPanel Panel(TabPage page) { var p = new FlowLayoutPanel { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, AutoScroll=true, Padding=new Padding(22), BackColor=Color.FromArgb(36,45,64), BackgroundImage=page.BackgroundImage, BackgroundImageLayout=ImageLayout.Stretch }; page.Controls.Add(p); return p; }
     static void Caption(FlowLayoutPanel p,string value) => p.Controls.Add(new Label { Text=value, AutoSize=true, ForeColor=Color.White, Margin=new Padding(4,12,4,5) });
+    Process? modsCenterProcess;
+    void BuildModsCenterTab(TabPage page) {
+        var panel=Panel(page);
+        Caption(panel,"SimsCraft Mods Center — SimSort + ModWatch");
+        Caption(panel,"Organize custom content, check creator releases, update approved mods and restore backups.");
+        var folder=new TextBox { Width=700,Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Electronic Arts","The Sims 4","Mods") };
+        panel.Controls.Add(folder);
+        var browse=new Button { Text="Choose Mods folder",AutoSize=true };
+        browse.Click+=(_,_)=>{ using var picker=new FolderBrowserDialog { Description="Choose The Sims 4 Mods folder",SelectedPath=Directory.Exists(folder.Text)?folder.Text:"" }; if(picker.ShowDialog()==DialogResult.OK)folder.Text=picker.SelectedPath; };
+        panel.Controls.Add(browse);
+        var status=new Label { Text="No separate SimSort or ModWatch installation required.",AutoSize=true,ForeColor=Color.White,MaximumSize=new Size(820,0) };
+        var open=new Button { Text="Open Mods Center workspace",AutoSize=true };
+        open.Click+=(_,_)=>{
+            try {
+                if(modsCenterProcess!=null && !modsCenterProcess.HasExited){status.Text="Mods Center is already open.";return;}
+                var directory=Path.Combine(AppContext.BaseDirectory,"ModManager");
+                var bundled=Path.Combine(directory,"BundledCenter","SimcraftModsCenter.exe");
+                var script=Path.Combine(directory,"manager.py");
+                ProcessStartInfo info;
+                if(File.Exists(bundled))info=new ProcessStartInfo(bundled);
+                else if(File.Exists(script)){
+                    info=new ProcessStartInfo("py");info.ArgumentList.Add("-3");info.ArgumentList.Add(script);
+                } else throw new FileNotFoundException("Mods Center payload is missing. Use the complete Studio test build.");
+                info.UseShellExecute=false;info.CreateNoWindow=true;info.WorkingDirectory=directory;
+                info.ArgumentList.Add(folder.Text);
+                modsCenterProcess?.Dispose();modsCenterProcess=Process.Start(info);
+                status.Text="Mods Center opened. You can return to the Studio at any time.";
+            } catch(Exception ex){status.Text="Could not open Mods Center: "+ex.Message+" (source builds need Python 3 with Tkinter).";}
+        };
+        panel.Controls.Add(open);panel.Controls.Add(status);
+        Caption(panel,"No files are changed until you review and approve. Auto-update is opt-in. Game compatibility is a separate status.");
+    }
     void BuildCharacterTab(TabPage page) {
         var p=Panel(page); Caption(p,"Character Studio — reference photo and templates");
         var preview=new PictureBox { Size=new Size(420,330), SizeMode=PictureBoxSizeMode.Zoom, BorderStyle=BorderStyle.FixedSingle };

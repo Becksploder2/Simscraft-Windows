@@ -1,6 +1,8 @@
 name: Simscraft Windows Test Build (No Release)
 on:
   workflow_dispatch:
+  push:
+    branches: [mods-center-integration]
 jobs:
   portable:
     runs-on: windows-latest
@@ -24,6 +26,17 @@ jobs:
           if (!(Test-Path dist/SimcraftFaceAnalyzer/SimcraftFaceAnalyzer.exe)) { throw "Face analyzer executable missing" }
           New-Item -ItemType Directory -Force -Path windows/payload/FaceEngine/BundledAnalyzer | Out-Null
           Copy-Item dist/SimcraftFaceAnalyzer/* windows/payload/FaceEngine/BundledAnalyzer -Recurse -Force
+      - name: Test and bundle Mods Center
+        shell: pwsh
+        run: |
+          Push-Location windows/payload/ModManager
+          python -m unittest -v
+          if ($LASTEXITCODE -ne 0) { throw "Mods Center tests failed" }
+          Pop-Location
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name SimcraftModsCenter windows/payload/ModManager/manager.py
+          if (!(Test-Path dist/SimcraftModsCenter/SimcraftModsCenter.exe)) { throw "Mods Center executable missing" }
+          New-Item -ItemType Directory -Force -Path windows/payload/ModManager/BundledCenter | Out-Null
+          Copy-Item dist/SimcraftModsCenter/* windows/payload/ModManager/BundledCenter -Recurse -Force
       - name: Build native tabbed app with legacy resources
         shell: pwsh
         run: |
