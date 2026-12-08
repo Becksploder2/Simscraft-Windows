@@ -1,0 +1,28 @@
+name: Publish approved SimsCraft Windows test build
+on:
+  push:
+    branches: [mods-center-integration]
+    paths: ['.github/workflows/publish-mods-center-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish exact approved artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view 48096970792 --json conclusion --jq .conclusion)" = success
+          test "$(gh run view 48096970792 --json headSha --jq .headSha)" = 7d17f6f4671c0a7771db71a8eeee8e0248d7cabe
+          gh run download 48096970792 -n Simscraft-Windows-Test-Portable -D approved
+          test -f approved/Simcraft-Studio-Windows-Portable.zip
+          unzip -tq approved/Simcraft-Studio-Windows-Portable.zip
+          cd approved
+          sha256sum Simcraft-Studio-Windows-Portable.zip > SHA256SUMS.txt
+          gh release create mods-center-alpha-20261208 Simcraft-Studio-Windows-Portable.zip SHA256SUMS.txt --target 7d17f6f4671c0a7771db71a8eeee8e0248d7cabe --prerelease --latest=false --title "SimsCraft Mods Center alpha (Windows)" --notes "Approved test build: SimSort and ModWatch integration. SaveSync is not included. Native in-game testing remains outstanding."
